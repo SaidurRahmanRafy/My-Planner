@@ -1,0 +1,90 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Planner</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#14655b">
+<style>
+:root{--bg:#eef4f2;--c:#fff;--t:#14302c;--m:#5b726d;--a:#14655b;--on:#fff;--l:#cfdeda;--d:#b3362c;color-scheme:light}
+[data-th=dark]{--bg:#0f1d1b;--c:#172b28;--t:#e5f1ee;--m:#97b0aa;--a:#5cc9b5;--on:#06201c;--l:#2c4742;--d:#ff8a7e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:17px/1.5 "Hind Siliguri","Noto Sans Bengali",sans-serif;padding-bottom:90px}
+main,header{max-width:620px;margin:auto;padding:12px 16px}header{display:flex;justify-content:space-between;align-items:center}h1{font-size:22px;margin:0}h2{font-size:19px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--l);background:var(--c);padding:10px 14px;min-height:48px}
+input,select,textarea{width:100%}label{display:block;margin:8px 0}
+.p{background:var(--a);color:var(--on);border:0;font-weight:600}.w{width:100%}.del{color:var(--d)}
+.card{background:var(--c);border-radius:16px;padding:12px;margin:10px 0;display:flex;gap:10px;align-items:center}.card>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.card small{display:block;color:var(--m)}.ok b{text-decoration:line-through;color:var(--m)}
+input[type=checkbox]{width:30px;height:30px;min-height:0;accent-color:var(--a);flex:none}
+.big{font-size:46px;font-weight:700;color:var(--a)}progress{width:100%;height:16px;accent-color:var(--a)}
+.row{display:flex;gap:8px}.row>*{flex:1}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.grid button{padding:4px 0;min-width:0}.grid .sel{background:var(--a);color:var(--on)}.grid .has{border:2px solid var(--a);font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--c);border-top:1px solid var(--l);padding:6px}
+nav button{flex:1;border:0;padding:4px;font-size:14px}nav .sel{background:var(--a);color:var(--on)}
+dialog{background:var(--bg);color:var(--t);border:0;border-radius:18px;width:min(94vw,480px)}dialog::backdrop{background:#0009}
+</style></head><body>
+<header><h1>My Planner</h1><button id="th">🌓 থিম</button></header><main id="main"></main><nav id="nav"></nav>
+<dialog id="dlg"></dialog><dialog id="ring"><h2>⏰ <span id="rn"></span></h2><button class="p w" id="stop">বন্ধ করুন</button><p><button class="w" id="snz">৫ মিনিট পরে</button></p></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='myplanner';
+const bn=x=>String(x).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=(d=new Date)=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const nice=s=>new Date(s+'T00:00').toLocaleDateString('bn-BD',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const blank=()=>({tasks:[],goals:[],alarms:Array.from({length:10},()=>({id:uid(),t:'07:00',d:iso(),n:'',daily:false,on:false}))});
+let db=blank(),broken=false,tab='today',day=iso(),month=day.slice(0,7),gp='w',gd=day;
+try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){broken=true}
+function save(){if(broken)return alert('পুরোনো ডেটা পড়া যায়নি, তাই সেভ বন্ধ আছে।');try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('সেভ হয়নি। ব্যাকআপ ফাইল নামিয়ে রাখুন।')}}
+const part=x=>x.ok?1:x.g>0?Math.min((x.done||0)/x.g,1):0;
+function list(d){const a=db.tasks.filter(x=>x.d===d).sort((a,b)=>(a.t||'99').localeCompare(b.t||'99'));
+return a.map(x=>`<div class="card ${x.ok?'ok':''}"><input type="checkbox" aria-label="শেষ হয়েছে" ${x.ok?'checked':''} data-a="tick" data-id="${esc(x.id)}"><div><b>${esc(x.n)}</b><small>${x.t?'🕒 '+bn(esc(x.t)):''} ${x.g?`${bn(x.done||0)}/${bn(x.g)} ${esc(x.u)}`:''}</small><small>${esc(x.note)}</small></div><button data-a="edit" data-id="${esc(x.id)}" aria-label="এডিট">✏️</button><button class="del" data-a="del" data-k="tasks" data-id="${esc(x.id)}" aria-label="ডিলিট">🗑️</button></div>`).join('')||'<p>কোনো কাজ নেই। নিচের বোতামে যোগ করুন।</p>'}
+const add=d=>`<button class="p w" data-a="new" data-d="${d}">＋ কাজ যোগ করুন</button>`;
+const gkey=()=>{if(gp==='y')return gd.slice(0,4);if(gp==='m')return gd.slice(0,7);const x=new Date(gd+'T00:00');x.setDate(x.getDate()-(x.getDay()+1)%7);return iso(x)};
+const views={
+today(){const d=iso(),a=db.tasks.filter(x=>x.d===d),p=a.length?Math.round(a.reduce((s,x)=>s+part(x),0)/a.length*100):0;
+return `<h2>${nice(d)}</h2><div class="big">${bn(p)}%</div><progress max="100" value="${p}"></progress><p>${bn(a.filter(x=>x.ok).length)}টি শেষ, মোট ${bn(a.length)}টি কাজ</p>${list(d)}${add(d)}`},
+cal(){const[y,m]=month.split('-').map(Number),first=new Date(y,m-1,1).getDay(),n=new Date(y,m,0).getDate();
+let g=['রবি','সোম','মঙ্গল','বুধ','বৃহ','শুক্র','শনি'].map(x=>`<small>${x}</small>`).join('')+'<span></span>'.repeat(first);
+for(let i=1;i<=n;i++){const d=month+'-'+String(i).padStart(2,'0');g+=`<button data-a="day" data-d="${d}" class="${d===day?'sel':db.tasks.some(x=>x.d===d)?'has':''}">${bn(i)}</button>`}
+return `<div class="row"><button data-a="mon" data-n="-1">‹ আগের</button><input type="month" data-c="month" value="${month}"><button data-a="mon" data-n="1">পরের ›</button></div><p class="grid">${g}</p><h2>${nice(day)}</h2>${list(day)}${add(day)}`},
+goal(){const k=gkey();return `<div class="row">${[['w','সাপ্তাহিক'],['m','মাসিক'],['y','বার্ষিক']].map(([v,l])=>`<button class="${gp===v?'p':''}" data-a="gp" data-v="${v}">${l}</button>`).join('')}</div><label>সময়কালের যেকোনো তারিখ<input type="date" data-c="gd" value="${gd}"></label><h2>${gp==='w'?nice(k)+' থেকে সপ্তাহ':bn(k)}</h2>${db.goals.filter(x=>x.p===gp&&x.key===k).map(x=>`<div class="card ${x.ok?'ok':''}"><input type="checkbox" aria-label="শেষ হয়েছে" ${x.ok?'checked':''} data-a="gtick" data-id="${esc(x.id)}"><div><b>${esc(x.n)}</b></div><button data-a="gedit" data-id="${esc(x.id)}" aria-label="এডিট">✏️</button><button class="del" data-a="del" data-k="goals" data-id="${esc(x.id)}" aria-label="ডিলিট">🗑️</button></div>`).join('')}<button class="p w" data-a="gedit">＋ লক্ষ্য যোগ করুন</button>`},
+alarm(){return `<p>⚠️ অ্যালার্ম বাজাতে অ্যাপটি খোলা রাখুন ও স্ক্রিন চালু রাখুন। জরুরি হলে ফোনের ঘড়িতেও অ্যালার্ম দিন।</p><div class="row"><button data-a="test">🔊 শব্দ পরীক্ষা</button><button data-a="ics">📅 ক্যালেন্ডারে পাঠান</button></div>${db.alarms.map((x,i)=>`<div class="card"><div data-a="aedit" data-id="${esc(x.id)}" role="button" tabindex="0"><b>${bn(esc(x.t))}</b> ${esc(x.n)||'অ্যালার্ম '+bn(i+1)}<small>${x.daily?'প্রতিদিন, শুরু ':''}${bn(esc(x.d))} (বদলাতে চাপুন)</small></div><input type="checkbox" role="switch" aria-label="চালু বা বন্ধ" data-a="sw" data-id="${esc(x.id)}" ${x.on?'checked':''}><button class="del" data-a="del" data-k="alarms" data-id="${esc(x.id)}" aria-label="ডিলিট">🗑️</button></div>`).join('')}<button class="p w" data-a="aedit">＋ নতুন অ্যালার্ম</button>`},
+back(){return `<h2>ব্যাকআপ</h2><p>ডেটা শুধু এই ফোনের ব্রাউজারে থাকে। অ্যাপ নিজে থেকে পুরোনো কিছু মোছে না। ব্রাউজারের ডেটা মুছলে সব হারাবে, তাই মাঝে মাঝে ফাইল নামিয়ে রাখুন।</p><button class="p w" data-a="down">⬇️ ব্যাকআপ নামান</button><label>ব্যাকআপ ফাইল থেকে ফিরিয়ে আনুন<input type="file" accept=".json" data-c="file"></label>`}};
+function show(){$('#main').innerHTML=views[tab]();$('#nav').innerHTML=[['today','📋','আজ'],['cal','📅','ক্যালেন্ডার'],['goal','🎯','লক্ষ্য'],['alarm','⏰','অ্যালার্ম'],['back','💾','ব্যাকআপ']].map(([v,i,l])=>`<button class="${tab===v?'sel':''}" data-a="tab" data-v="${v}">${i}<br>${l}</button>`).join('')}
+const F=(l,k,v,t='text',x='')=>`<label>${l}<input name="${k}" type="${t}" value="${esc(v)}" ${x}></label>`;
+function form(html,done){const d=$('#dlg');d.innerHTML=`<form>${html}<div class="row"><button type="button" id="no">বাতিল</button><button class="p">সেভ করুন</button></div></form>`;
+$('#no').onclick=()=>d.close();d.querySelector('form').onsubmit=e=>{e.preventDefault();done(Object.fromEntries(new FormData(e.target)),e.target);save();d.close();show()};d.showModal()}
+const put=(k,old,v)=>old?Object.assign(old,v):db[k].push({id:uid(),...v});
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+let ac,beep,cur;
+function unlock(){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}
+function tone(){[0,.25,.5,.75].forEach(s=>{const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=1400;g.gain.value=.5;o.connect(g).connect(ac.destination);o.start(ac.currentTime+s);o.stop(ac.currentTime+s+.15)});navigator.vibrate?.([300,100,300])}
+function ring(a){cur=a;unlock();$('#rn').textContent=a.n||'অ্যালার্ম';clearInterval(beep);tone();beep=setInterval(tone,1400);if(!$('#ring').open)$('#ring').showModal()}
+function stop(){clearInterval(beep);$('#ring').close()}
+$('#stop').onclick=stop;$('#ring').oncancel=()=>clearInterval(beep);
+let snooze;$('#snz').onclick=()=>{const a=cur;stop();clearTimeout(snooze);snooze=setTimeout(()=>ring(a),3e5)};
+setInterval(()=>{if($('#ring').open)return;const now=new Date,d=iso(now);for(const a of db.alarms){const late=now-new Date(d+'T'+a.t);
+if(a.on&&(a.daily?a.d<=d:a.d===d)&&late>=0&&late<12e4&&a.last!==d+a.t){a.last=d+a.t;if(!a.daily)a.on=false;save();ring(a);if(tab==='alarm')show();break}}},1000);
+let lock;async function awake(){try{if(db.alarms.some(a=>a.on)&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',awake);
+document.addEventListener('click',e=>{unlock();awake();const b=e.target.closest('[data-a]');if(!b)return;const{a,id,d,v,k,n}=b.dataset,f=l=>db[l].find(x=>x.id===id);
+if(a==='tab'){tab=v;show()}
+if(a==='day'){day=d;show()}
+if(a==='gp'){gp=v;show()}
+if(a==='mon'){const[y,m]=month.split('-').map(Number);month=iso(new Date(y,m-1+ +n,1)).slice(0,7);day=month+'-01';show()}
+if(a==='tick'||a==='gtick'){f(a==='tick'?'tasks':'goals').ok=b.checked;save();show()}
+if(a==='sw'){const x=f('alarms');x.on=b.checked;delete x.last;if(x.on&&!x.daily&&new Date(x.d+'T'+x.t)<new Date){x.on=false;alert('সময়টি পার হয়ে গেছে। তারিখ বা সময় বদলান।')}save();awake();show()}
+if(a==='del'&&confirm('ডিলিট করবেন?')){db[k]=db[k].filter(x=>x.id!==id);save();show()}
+if(a==='new'||a==='edit'){const o=f('tasks'),x=o||{d};form(F('কাজের নাম','n',x.n,'text','required')+F('তারিখ','d',x.d,'date','required')+F('সময়','t',x.t,'time')+F('কতটুকু করতে চাই (সংখ্যা)','g',x.g,'number','min="0" step="any"')+F('একক (যেমন: পৃষ্ঠা)','u',x.u)+F('কতটুকু করলাম','done',x.done,'number','min="0" step="any"')+`<label>নোট<textarea name="note">${esc(x.note)}</textarea></label>`,r=>{r.g=+r.g;r.done=+r.done;r.ok=!!o?.ok||(r.g>0&&r.done>=r.g);if(o&&r.g>0&&r.done<r.g&&(r.done!==o.done||r.g!==o.g))r.ok=false;put('tasks',o,r)})}
+if(a==='gedit'){const o=f('goals');form(F('লক্ষ্য','n',o?.n,'text','required'),r=>put('goals',o,o?r:{...r,p:gp,key:gkey(),ok:false}))}
+if(a==='aedit'){const o=f('alarms'),x=o||{t:'07:00',d:iso()};form(F('কাজের নাম','n',x.n,'text','required')+F('তারিখ','d',x.d,'date','required')+F('সময়','t',x.t,'time','required')+`<label><input type="checkbox" name="daily" ${x.daily?'checked':''}> প্রতিদিন বাজবে</label>`,r=>{r.daily=!!r.daily;r.on=r.daily||new Date(r.d+'T'+r.t)>new Date;r.last='';put('alarms',o,r);if(!r.on)alert('সময়টি পার হয়ে গেছে, তাই অ্যালার্ম বন্ধ আছে।');setTimeout(awake)})}
+if(a==='test'){ring({n:'শব্দ পরীক্ষা'})}
+if(a==='ics'){const l=db.alarms.filter(x=>x.on);if(!l.length)return alert('আগে অন্তত একটি অ্যালার্ম চালু করুন।');
+const c=s=>s.replace(/[-:]/g,''),stamp=c(new Date().toISOString().slice(0,19))+'Z';
+download('my-planner-alarms.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MyPlanner//BN',...l.flatMap(x=>{const s=(x.n||'অ্যালার্ম').replace(/[\\;,]/g,'\\$&');return['BEGIN:VEVENT','UID:'+x.id+'@myplanner','DTSTAMP:'+stamp,'DTSTART:'+c(x.d+'T'+x.t)+'00','DURATION:PT5M',...(x.daily?['RRULE:FREQ=DAILY']:[]),'SUMMARY:'+s,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+s,'TRIGGER:PT0S','END:VALARM','END:VEVENT']}),'END:VCALENDAR'].join('\r\n'),'text/calendar')}
+if(a==='down')download('my-planner-'+iso()+'.json',JSON.stringify(db),'application/json')});
+document.addEventListener('change',async e=>{const c=e.target.dataset.c,v=e.target.value;if(!c||!v)return;
+if(c==='month'){month=v;day=v+'-01'}if(c==='gd')gd=v;
+if(c==='file'){try{const x=JSON.parse(await e.target.files[0].text());if(![x.tasks,x.goals,x.alarms].every(Array.isArray))throw 0;if(!confirm('এখনকার সব ডেটা বদলে যাবে। চালিয়ে যাবেন?'))return;db=x;broken=false;save();alert('ডেটা ফিরে এসেছে।')}catch(err){alert('এটি সঠিক ব্যাকআপ ফাইল নয়।')}}show()});
+const theme=t=>document.documentElement.dataset.th=t;
+let th;try{th=localStorage.getItem('th')}catch(e){}
+theme(th||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+$('#th').onclick=()=>{const t=document.documentElement.dataset.th==='dark'?'light':'dark';theme(t);try{localStorage.setItem('th',t)}catch(e){}};
+navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');show();
+</script></body></html>
